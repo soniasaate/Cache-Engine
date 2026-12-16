@@ -164,3 +164,38 @@ std::vector<std::pair<std::string, std::string>> Cache::displayOrder() const {
     }
     return result;
 }
+
+double Cache::hitRate(const Stats& stats) {
+    const auto total = stats.hits + stats.misses;
+    return total == 0 ? 0.0 : 100.0 * static_cast<double>(stats.hits) / total;
+}
+
+void Cache::printStats() const {
+    const std::string mode = adaptive_
+        ? "ADAPTIVE (" + std::string(policy_ == Policy::FIFO ? "FIFO" : "LRU") + ")"
+        : (policy_ == Policy::FIFO ? "FIFO" : policy_ == Policy::LRU ? "LRU" : "LFU");
+
+    std::cout << "Mode: " << mode << "\n"
+              << "Capacity: " << capacity_ << "\n"
+              << "Entries: " << size() << "\n"
+              << "Hits: " << stats_.hits << "\n"
+              << "Misses: " << stats_.misses << "\n"
+              << "Hit rate: ";
+    if (stats_.hits + stats_.misses == 0) {
+        std::cout << "N/A\n";
+    } else {
+        std::cout << std::fixed << std::setprecision(2) << hitRate(stats_) << "%\n";
+    }
+    std::cout << "Evictions: " << stats_.evictions << "\n"
+              << "Policy switches: " << switches_ << "\n"
+              << "Adaptive W/E: " << windowSize_ << '/' << evaluateEvery_ << '\n';
+}
+
+std::vector<std::string> Cache::recentWindow() const {
+    std::vector<std::string> result;
+    result.reserve(windowCount_);
+    for (std::size_t i = 0; i < windowCount_; ++i) {
+        result.push_back(windowBuffer_[(windowHead_ + i) % windowSize_]);
+    }
+    return result;
+}
