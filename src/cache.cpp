@@ -46,3 +46,71 @@ void Cache::touchRecency(Node& node) {
     unlink(node.lruLink);
     insertBefore(lruRoot_, node.lruLink);
 }
+
+void Cache::removeNode(Node& node) {
+    unlink(node.fifoLink);
+    unlink(node.lruLink);
+    data_.erase(node.key);
+    delete &node;
+}
+
+std::string Cache::put(const std::string& key, const std::string& value) {
+    const auto existing = data_.find(key);
+    if (existing != data_.end()) {
+        existing->second->value = value;
+        if (policy_ == Policy::LRU) {
+            touchRecency(*existing->second);
+        }
+        return {};
+    }
+
+    std::string evictedKey;
+    if (data_.size() == capacity_) {
+        Node* victim = nullptr;
+        if (policy_ == Policy::FIFO) {
+            victim = fifoRoot_.next->owner;
+        } else {
+            victim = lruRoot_.next->owner;
+        }
+
+        if (victim != nullptr) {
+            evictedKey = victim->key;
+            removeNode(*victim);
+            ++stats_.evictions;
+        }
+    }
+
+    auto* node = new Node;
+    node->key = key;
+    node->value = value;
+    node->fifoLink.owner = node;
+    node->lruLink.owner = node;
+
+    insertBefore(fifoRoot_, node->fifoLink);
+    insertBefore(lruRoot_, node->lruLink);
+    data_[key] = node;
+    return evictedKey;
+}
+
+bool Cache::get(const std::string& key, std::string& value) {
+    const auto item = data_.find(key);
+    if (item == data_.end()) {
+        ++stats_.misses;
+        return false;
+    }
+    ++stats_.hits;
+    value = item->second->value;
+    if (policy_ == Policy::LRU) {
+        touchRecency(*item->second);
+    }
+    return true;
+}
+
+bool Cache::remove(const std::string& key) {
+    const auto item = data_.find(key);
+    if (item == data_.end()) {
+        return false;
+    }
+    removeNode(*item->second);
+    return true;
+}
