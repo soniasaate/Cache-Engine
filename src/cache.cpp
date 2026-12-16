@@ -32,3 +32,17 @@ Cache::Cache(std::size_t capacity) : capacity_(capacity) {
 Cache::~Cache() {
     clear();
 }
+
+std::size_t Cache::capacity() const { return capacity_; }
+std::size_t Cache::size() const { return data_.size(); }
+const Stats& Cache::stats() const { return stats_; }
+Policy Cache::policy() const { return policy_; }
+
+void Cache::setMode(Policy policy) {
+    policy_ = policy;
+}
+
+void Cache::touchRecency(Node& node) {
+    unlink(node.lruLink);
+    insertBefore(lruRoot_, node.lruLink);
+}
