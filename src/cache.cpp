@@ -114,3 +114,53 @@ bool Cache::remove(const std::string& key) {
     removeNode(*item->second);
     return true;
 }
+
+void Cache::clear() {
+    for (auto& item : data_) {
+        delete item.second;
+    }
+    data_.clear();
+    frequencyBuckets_.clear();
+    initialize(fifoRoot_);
+    initialize(lruRoot_);
+    stats_ = {};
+    windowHead_ = 0;
+    windowCount_ = 0;
+    sinceEvaluation_ = 0;
+    switches_ = 0;
+    minFrequency_ = 0;
+    minBucket_ = nullptr;
+}
+
+std::vector<std::pair<std::string, std::string>> Cache::entries() const {
+    std::vector<std::pair<std::string, std::string>> result;
+    for (Link* link = fifoRoot_.next; link != &fifoRoot_; link = link->next) {
+        const auto* node = link->owner;
+        result.emplace_back(node->key, node->value);
+    }
+    return result;
+}
+
+std::vector<std::pair<std::string, std::string>> Cache::displayOrder() const {
+    std::vector<std::pair<std::string, std::string>> result;
+    if (policy_ == Policy::LFU) {
+        for (const auto& [frequency, bucket] : frequencyBuckets_) {
+            (void)frequency;
+            for (Link* link = bucket.root.next; link != &bucket.root; link = link->next) {
+                result.emplace_back(link->owner->key, link->owner->value);
+            }
+        }
+        return result;
+    }
+
+    if (policy_ == Policy::FIFO) {
+        for (Link* link = fifoRoot_.next; link != &fifoRoot_; link = link->next) {
+            result.emplace_back(link->owner->key, link->owner->value);
+        }
+    } else {
+        for (Link* link = lruRoot_.prev; link != &lruRoot_; link = link->prev) {
+            result.emplace_back(link->owner->key, link->owner->value);
+        }
+    }
+    return result;
+}
