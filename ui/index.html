@@ -280,3 +280,446 @@
       </article>
     </section>
   </main>
+
+  <script>
+    let cache = null;
+    let work = [];
+    let results = [];
+    let liveWindow = [];
+    let liveSince = 0;
+
+    const $ = (id) => document.getElementById(id);
+
+    function say(s) {
+      $('status').textContent = s;
+      $('log').textContent = (s + '\n' + $('log').textContent).slice(0, 2000);
+    }
+
+    function make() {
+      return {
+        m: new Map(),
+        order: [],
+        fifo: [],
+        stats: { hits: 0, misses: 0, evictions: 0 },
+        mode: $('policy').value,
+        effective: 'LRU',
+        switches: 0
+      };
+    }
+
+    function active(c) {
+      return c.mode === 'ADAPTIVE' ? c.effective : c.mode;
+    }
+
+    function createCache() {
+      let n = +$('capacity').value;
+      if (n < 1) return say('ظرفیت باید مثبت باشد');
+      cache = make();
+      cache.cap = n;
+      liveWindow = [];
+      liveSince = 0;
+      draw();
+      say('کش ساخته شد');
+    }
+
+    function touch(c, k) {
+      let i = c.order.indexOf(k);
+      if (i >= 0) {
+        c.order.splice(i, 1);
+        c.order.push(k);
+      }
+    }
+
+    function freqVictim(c) {
+      return c.order.reduce((a, b) => (c.m.get(a).f <= c.m.get(b).f ? a : b));
+    }
+
+    function insert(c, k, v) {
+      if (c.m.has(k)) {
+        c.m.get(k).v = v;
+        if (active(c) !== 'FIFO') touch(c, k);
+        return;
+      }
+
+      if (c.m.size >= c.cap) {
+        let p = active(c);
+        let victim = (p === 'FIFO') 
+          ? c.fifo[0] 
+          : (p === 'LFU') 
+            ? freqVictim(c) 
+            : c.order[0];
+
+        c.order.splice(c.order.indexOf(victim), 1);
+        c.fifo.splice(c.fifo.indexOf(victim), 1);
+        c.m.delete(victim);
+        c.stats.evictions++;
+      }
+
+      c.m.set(k, { v, f: 1 });
+      c.order.push(k);
+      c.fifo.push(k);
+    }
+
+    function access(c, k) {
+      if (c.m.has(k)) {
+        c.stats.hits++;
+        let e = c.m.get(k);
+        let p = active(c);
+        touch(c, k);
+        if (p === 'LFU') e.f++;
+        return true;
+      }
+      c.stats.misses++;
+      return false;
+    }
+
+    function observeLive(k) {
+      if (cache.mode !== 'ADAPTIVE') return;
+
+      let W = Math.max(1, +$('windowSize').value || 100);
+      let E = Math.max(1, +$('evalEvery').value || 25);
+
+      liveWindow.push(k);
+      if (liveWindow.length > W) liveWindow.shift();
+
+      if (liveWindow.length < W || ++liveSince < E) return;
+
+      liveSince = 0;
+      let f = simulate('FIFO', liveWindow, cache.cap, null);
+      let l = simulate('LRU', liveWindow, cache.cap, null);
+      let next = cache.effective;
+
+      if (f.stats.hits > l.stats.hits) next = 'FIFO';
+      else if (l.stats.hits > f.stats.hits) next = 'LRU';
+
+      if (next !== cache.effective) {
+        cache.effective = next;
+        cache.switches++;
+      }
+    }
+
+    function put() {
+      if (!cache) createCache();
+      let k = $('key').value;
+      if (!k.trim()) return say('کلید نمی‌تواند خالی باشد');
+      insert(cache, k, $('value').value);
+      draw();
+      say('داده ذخیره شد');
+    }
+
+    function get() {
+      if (!cache) return say('ابتدا کش بسازید');
+      let k = $('key').value;
+      if (!k.trim()) return say('کلید نمی‌تواند خالی باشد');
+
+      let hit = access(cache, k);
+      observeLive(k);
+
+      if (!hit) insert(cache, k, k);
+
+      draw();
+      say(hit ? 'Cache HIT' : 'Cache MISS؛ داده از منبع پشتیبان وارد شد');
+    }
+
+    function removeKey() {
+      if (!cache) return;
+      let k = $('key').value;
+      if (!k.trim()) return say('کلید نمی‌تواند خالی باشد');
+
+      if (cache.m.has(k)) {
+        cache.m.delete(k);
+        cache.order.splice(cache.order.indexOf(k), 1);
+        cache.fifo.splice(cache.fifo.indexOf(k), 1);
+        say('کلید حذف شد');
+      } else {
+        say('کلید یافت نشد');
+      }
+      draw();
+    }
+
+    function draw() {
+      if (!cache) return;
+
+      let shownMode = (cache.mode === 'ADAPTIVE') 
+        ? `ADAPTIVE (${cache.effective})` 
+        : cache.mode;
+
+      let hitRatio = (cache.stats.hits + cache.stats.misses)
+        ? (100 * cache.stats.hits / (cache.stats.hits + cache.stats.misses)).toFixed(1) + '%'
+        : 'N/A';
+
+      $('stats').innerHTML = [
+        ['حالت', shownMode],
+        ['ظرفیت', cache.cap],
+        ['ورودی', cache.m.size],
+        ['Eviction', cache.stats.evictions],
+        ['Hit', cache.stats.hits],
+        ['Miss', cache.stats.misses],
+        ['Hit Rate', hitRatio],
+        ['تغییر سیاست', cache.switches]
+      ].map((x) => `<div class="stat">${x[0]}<b>${x[1]}</b></div>`).join('');
+
+      let p = active(cache);
+      let order = (p === 'FIFO') 
+        ? [...cache.fifo] 
+        : [...cache.order].reverse();
+
+      if (p === 'LFU') {
+        order = [...cache.order].sort((a, b) => cache.m.get(a).f - cache.m.get(b).f);
+      }
+
+      $('entries').innerHTML = order.map((k) => 
+        `<div class="entry">
+          <span>${k}${p === 'LFU' ? ' (freq ' + cache.m.get(k).f + ')' : ''}</span>
+          <span>${cache.m.get(k).v}</span>
+        </div>`
+      ).join('') || '<span class="muted">کش خالی است</span>';
+    }
+
+    function rng(seed) {
+      return () => {
+        seed |= 0;
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function generate() {
+      let n = +$('count').value;
+      let N = +$('keys').value;
+      let s = +$('exponent').value;
+      let rand = rng(+$('seed').value);
+      let type = $('kind').value;
+
+      work = [];
+      let weights = [];
+
+      if (type === 'ZIPF') {
+        for (let i = 1; i <= N; i++) {
+          weights.push(1 / Math.pow(i, s));
+        }
+        let sum = weights.reduce((a, b) => a + b, 0);
+        weights = weights.map((x) => x / sum);
+      }
+
+      for (let i = 0; i < n; i++) {
+        let x;
+        if (type === 'SCAN') {
+          x = i;
+        } else if (type === 'CHANGING') {
+          x = Math.floor(i / Math.max(1, n / 4)) * N + Math.floor(rand() * N);
+        } else if (type === 'ZIPF') {
+          let r = rand();
+          let j = 0;
+          while (j < N - 1 && (r -= weights[j]) > 0) j++;
+          x = j;
+        } else if (type === 'RANDOM') {
+          x = Math.floor(rand() * N);
+        } else {
+          x = i % N;
+        }
+        work.push('K' + x);
+      }
+
+      compare();
+      say(`بارکاری ${type} با ${n} درخواست آماده شد`);
+    }
+
+    function simulate(policy, requests, cap, initial = null, adaptiveStart = 'LRU') {
+      let adaptive = (policy === 'ADAPTIVE');
+      let effective = adaptive ? adaptiveStart : policy;
+      let W = Math.max(1, +$('windowSize').value || 100);
+      let E = Math.max(1, +$('evalEvery').value || 25);
+
+      let c = {
+        cap,
+        mode: effective,
+        m: new Map(),
+        order: [],
+        fifo: [],
+        stats: { hits: 0, misses: 0, evictions: 0 }
+      };
+
+      let window = [];
+      let switches = 0;
+      let since = 0;
+
+      if (initial) {
+        initial.entries.forEach(([k, e]) => c.m.set(k, { v: e.v, f: e.f || 1 }));
+        c.order = initial.lruOrder.slice();
+        c.fifo = initial.fifoOrder.slice();
+      }
+
+      requests.forEach((k) => {
+        if (!access(c, k)) insert(c, k, k);
+
+        if (adaptive) {
+          window.push(k);
+          if (window.length > W) window.shift();
+
+          if (window.length === W && ++since >= E) {
+            since = 0;
+            let f = simulate('FIFO', window, cap, null);
+            let l = simulate('LRU', window, cap, null);
+            let next = effective;
+
+            if (f.stats.hits > l.stats.hits) next = 'FIFO';
+            else if (l.stats.hits > f.stats.hits) next = 'LRU';
+
+            if (next !== effective) {
+              effective = next;
+              c.mode = next;
+              switches++;
+            }
+          }
+        }
+      });
+
+      return { mode: policy, stats: c.stats, switches };
+    }
+
+    function initialFor() {
+      if (!cache) return null;
+      return {
+        entries: [...cache.m].map(([k, e]) => [k, { ...e }]),
+        fifoOrder: cache.fifo.slice(),
+        lruOrder: cache.order.slice()
+      };
+    }
+
+    function compare() {
+      if (!work.length) return;
+      let cap = cache?.cap || +$('capacity').value || 8;
+      let initial = initialFor();
+      let start = (cache?.mode === 'ADAPTIVE') ? cache.effective : 'LRU';
+
+      results = ['FIFO', 'LRU', 'LFU'].map((p) => simulate(p, work, cap, initial));
+      results.push(simulate('ADAPTIVE', work, cap, initial, start));
+
+      drawChart();
+      drawCapacityCharts();
+    }
+
+    function drawChart() {
+      let c = $('chart');
+      let ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+
+      let colors = ['#55a6ff', '#40d6aa', '#ffc857', '#dc7cff'];
+
+      results.forEach((r, i) => {
+        let x = 40 + i * 185;
+        let total = r.stats.hits + r.stats.misses;
+        let h = total ? (200 * r.stats.hits / total) : 0;
+
+        ctx.fillStyle = colors[i];
+        ctx.fillRect(x, 220 - h, 90, h);
+
+        ctx.fillStyle = '#e8eef8';
+        ctx.textAlign = 'center';
+        ctx.fillText(r.mode, x + 45, 244);
+        ctx.fillText((h / 2).toFixed(1) + '%', x + 45, 210 - h);
+      });
+    }
+
+    function replay() {
+      if (!cache) return say('ابتدا کش بسازید');
+      work.forEach((k) => {
+        if (!access(cache, k)) insert(cache, k, k);
+      });
+      draw();
+      say(`${work.length} درخواست بازپخش شد`);
+    }
+
+    function drawCapacityCharts() {
+      if (!work.length) return;
+      let base = cache?.cap || +$('capacity').value || 8;
+      let caps = [Math.max(1, Math.floor(base / 2)), base, base * 2];
+      let policies = ['FIFO', 'LRU', 'LFU', 'ADAPTIVE'];
+
+      for (let id of ['capacityChart', 'switchChart']) {
+        let ctx = $(id).getContext('2d');
+        ctx.clearRect(0, 0, 800, 220);
+      }
+
+      let c1 = $('capacityChart').getContext('2d');
+      let c2 = $('switchChart').getContext('2d');
+      let colors = ['#55a6ff', '#40d6aa', '#ffc857', '#dc7cff'];
+
+      caps.forEach((cap, j) => {
+        policies.forEach((p, i) => {
+          let r = simulate(p, work, cap, null);
+          let total = r.stats.hits + r.stats.misses;
+          let rate = total ? (100 * r.stats.hits / total) : 0;
+          let x = 40 + j * 245 + i * 45;
+          let h = 1.6 * rate;
+
+          c1.fillStyle = colors[i];
+          c1.fillRect(x, 175 - h, 30, h);
+
+          c2.fillStyle = colors[i];
+          c2.fillRect(x, 175 - Math.min(170, r.switches * 12), 30, Math.min(170, r.switches * 12));
+
+          if (j === 0) c1.fillText(p, x, 195);
+        });
+      });
+
+      caps.forEach((cap, j) => {
+        c1.fillStyle = '#e8eef8';
+        c1.fillText('ظرفیت ' + cap, 45 + j * 245, 215);
+
+        c2.fillStyle = '#e8eef8';
+        c2.fillText('ظرفیت ' + cap, 45 + j * 245, 215);
+      });
+    }
+
+    function exportCsv() {
+      if (!results.length) return say('ابتدا workload را مقایسه کنید');
+
+      let rows = [
+        'workload,mode,capacity,requests,hits,misses,hit_rate,miss_rate,evictions,switches',
+        ...results.map((r) => {
+          let total = r.stats.hits + r.stats.misses;
+          return [
+            $('kind').value,
+            r.mode,
+            cache?.cap || $('capacity').value,
+            work.length,
+            r.stats.hits,
+            r.stats.misses,
+            total ? (100 * r.stats.hits / total).toFixed(3) : 0,
+            total ? (100 * r.stats.misses / total).toFixed(3) : 0,
+            r.stats.evictions,
+            r.switches || 0
+          ].join(',');
+        })
+      ];
+
+      let a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+      a.download = 'cache-results.csv';
+      a.click();
+    }
+
+    $('policy').onchange = () => {
+      if (cache) {
+        cache.mode = $('policy').value;
+        cache.effective = 'LRU';
+        cache.switches = 0;
+        liveWindow = [];
+        liveSince = 0;
+        draw();
+      }
+    };
+
+    // مقداردهی اولیه برنامه
+    createCache();
+  </script>
+</body>
+</html>
+
+
+
+
