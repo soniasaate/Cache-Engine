@@ -89,6 +89,75 @@ bool generateNamedWorkload(
     return true;
 }
 
+if (command == "REPLAY" || command == "COMPARE") {
+            if (!cache) {
+                std::cout << "Create a cache first.\n";
+                continue;
+            }
+
+            std::string source;
+            if (!(input >> source)) {
+                source = "LAST";
+            }
+            source = upper(source);
+            if (source == "FILE") {
+                if (!(input >> first)) {
+                    std::cout << "Usage: REPLAY FILE path\n";
+                    continue;
+                }
+                std::string error;
+                workload = readWorkload(first, error);
+                if (!error.empty()) {
+                    std::cout << error << '\n';
+                    continue;
+                }
+                workloadName = "FILE";
+            } else if (source != "LAST") {
+                if (!generateNamedWorkload(source, input, random, workload, workloadName)) {
+                    continue;
+                }
+            }
+
+            if (workload.empty()) {
+                std::cout << "No workload available. Generate one first.\n";
+                continue;
+            }
+
+            if (command == "REPLAY") {
+                for (const auto& request : workload) {
+                    std::string value;
+                    if (request.op == "GET") {
+                        if (!cache->get(request.key, value)) {
+                            const std::string evicted = cache->put(request.key, request.key);
+                            if (!evicted.empty()) {
+                                std::cout << "GET miss filled " << request.key << "; evicted " << evicted << ".\n";
+                            }
+                        }
+                    } else if (request.op == "PUT") {
+                        cache->put(request.key, request.value);
+                    } else if (request.op == "REMOVE") {
+                        cache->remove(request.key);
+                    }
+                }
+                cache->printStats();
+            } else {
+                results = compareWorkload(workload, cache->capacity(), workloadName,
+                                          cache->windowSize(), cache->evaluationInterval());
+                for (const auto& result : results) {
+                    showResult(result);
+                }
+            }
+            continue;
+        }
+        if (command == "EXPORT") {
+            if (!(input >> first) || results.empty() || !saveCsv(first, results)) {
+                std::cout << "Run COMPARE first and provide a writable CSV path.\n";
+            } else {
+                std::cout << "Comparison results appended to CSV.\n";
+            }
+            continue;
+        }
+    }
 bool generateFromInput(
     std::istringstream& input,
     std::mt19937& random,
