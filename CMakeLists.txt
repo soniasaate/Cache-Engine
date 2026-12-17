@@ -11,3 +11,10 @@ add_executable(adaptive_cache
     src/workload.cpp
 )
 target_include_directories(adaptive_cache PRIVATE include)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(cache_tests tests/cache_tests.cpp src/cache.cpp src/workload.cpp)
+    target_include_directories(cache_tests PRIVATE include)
+    add_test(NAME cache_tests COMMAND cache_tests)
+endif()
