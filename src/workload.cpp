@@ -135,3 +135,94 @@ bool saveWorkload(const std::string& path, const std::vector<Request>& requests)
     }
     return static_cast<bool>(output);
 }
+
+Result runWorkload(
+    const std::vector<Request>& requests,
+    std::size_t capacity,
+    Policy policy,
+    const std::vector<std::pair<std::string, std::string>>& initial,
+    bool adaptive,
+    const std::string& workloadName,
+    std::size_t window,
+    std::size_t interval) {
+    Cache cache(capacity);
+    cache.setMode(policy, adaptive);
+    if (adaptive) {
+        cache.setAdaptiveParameters(window, interval);
+    }
+    for (const auto& [key, value] : initial) {
+        cache.put(key, value);
+    }
+
+    for (const auto& request : requests) {
+        std::string value;
+        if (request.op == "GET") {
+            if (!cache.get(request.key, value)) {
+                // Benchmark replay models a cache fill after the backing store serves a miss.
+                cache.put(request.key, request.key);
+            }
+        } else if (request.op == "PUT") {
+            cache.put(request.key, request.value);
+        } else if (request.op == "REMOVE") {
+            cache.remove(request.key);
+        }
+    }
+
+    return {adaptive ? "ADAPTIVE" : policyName(policy), workloadName,
+            cache.stats(), cache.switches(), capacity, requests.size()};
+}
+
+void showResult(const Result& result) {
+    std::cout << result.mode
+              << " hits=" << result.stats.hits
+              << " misses=" << result.stats.misses
+              << " hit-rate=";
+    if (result.stats.hits + result.stats.misses == 0) {
+        std::cout << "N/A";
+    } else {
+        std::cout << std::fixed << std::setprecision(2) << Cache::hitRate(result.stats) << '%';
+    }
+    std::cout << " evictions=" << result.stats.evictions
+              << " switches=" << result.switches << '\n';
+}
+
+bool saveCsv(const std::string& path, const std::vector<Result>& results) {
+    std::ifstream existingFile(path);
+    const bool hasContent = existingFile.good() && existingFile.peek() != std::ifstream::traits_type::eof();
+    existingFile.close();
+
+    std::ofstream output(path, std::ios::app);
+    if (!output) {
+        return false;
+    }
+    if (!hasContent) {
+        output << "workload,mode,capacity,requests,hits,misses,hit_rate_percent,miss_rate_percent,evictions,switches\n";
+    }
+
+    for (const auto& result : results) {
+        const double total = static_cast<double>(result.stats.hits + result.stats.misses);
+        const double missRate = total == 0.0 ? 0.0 : 100.0 * result.stats.misses / total;
+        output << result.workloadName << ',' << result.mode << ',' << result.capacity << ',' << result.requests << ','
+               << result.stats.hits << ',' << result.stats.misses << ','
+               << Cache::hitRate(result.stats) << ',' << missRate << ','
+               << result.stats.evictions << ',' << result.switches << '\n';
+    }
+    return static_cast<bool>(output);
+}
+
+bool parsePositive(const std::string& value, std::size_t& parsed) {
+    try {
+        if (value.empty() || value.front() == '-') {
+            return false;
+        }
+        std::size_t consumed = 0;
+        const auto number = std::stoull(value, &consumed);
+        if (consumed != value.size() || number == 0 || number > 100'000'000ULL) {
+            return false;
+        }
+        parsed = static_cast<std::size_t>(number);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}

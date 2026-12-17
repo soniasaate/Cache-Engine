@@ -89,7 +89,81 @@ bool generateNamedWorkload(
     return true;
 }
 
-if (command == "REPLAY" || command == "COMPARE") {
+bool generateFromInput(
+    std::istringstream& input,
+    std::mt19937& random,
+    std::vector<Request>& workload,
+    std::string& workloadName) {
+    std::string name;
+    if (!(input >> name)) {
+        std::cout << "Usage: GENERATE type count | GENERATE ZIPF key-count request-count s\n";
+        return false;
+    }
+    return generateNamedWorkload(name, input, random, workload, workloadName);
+}
+
+} // namespace
+
+int main() {
+    std::unique_ptr<Cache> cache;
+    std::vector<Request> workload;
+    std::string workloadName;
+    std::vector<Result> results;
+    std::mt19937 random(4051);
+
+    std::cout << "Adaptive Cache Engine. Type HELP for commands.\n";
+    std::string line;
+    while (std::cout << "> " && std::getline(std::cin, line)) {
+        std::istringstream input(line);
+        std::string command;
+        std::string first;
+        std::string second;
+        if (!(input >> command)) {
+            continue;
+        }
+        command = upper(command);
+
+        if (command == "EXIT" || command == "QUIT") {
+            break;
+        }
+        if (command == "HELP") {
+            printHelp();
+            continue;
+        }
+        if (command == "CREATE") {
+            std::size_t capacity = 0;
+            if (!(input >> first) || !parsePositive(first, capacity)) {
+                std::cout << "Capacity must be a positive integer.\n";
+                continue;
+            }
+            cache = std::make_unique<Cache>(capacity);
+            results.clear();
+            std::cout << "Created a new cache with capacity " << capacity << ".\n";
+            continue;
+        }
+        if (command == "SEED") {
+            std::uint32_t seed = 0;
+            if (!(input >> seed)) {
+                std::cout << "Usage: SEED unsigned-integer\n";
+                continue;
+            }
+            random.seed(seed);
+            std::cout << "Seed set to " << seed << ".\n";
+            continue;
+        }
+        if (command == "GENERATE") {
+            generateFromInput(input, random, workload, workloadName);
+            continue;
+        }
+        if (command == "SAVEWORKLOAD") {
+            if (!(input >> first) || workload.empty() || !saveWorkload(first, workload)) {
+                std::cout << "Usage: generate a workload, then SAVEWORKLOAD path\n";
+            } else {
+                std::cout << "Workload saved.\n";
+            }
+            continue;
+        }
+        if (command == "REPLAY" || command == "COMPARE") {
             if (!cache) {
                 std::cout << "Create a cache first.\n";
                 continue;
@@ -157,18 +231,106 @@ if (command == "REPLAY" || command == "COMPARE") {
             }
             continue;
         }
-    }
-bool generateFromInput(
-    std::istringstream& input,
-    std::mt19937& random,
-    std::vector<Request>& workload,
-    std::string& workloadName) {
-    std::string name;
-    if (!(input >> name)) {
-        std::cout << "Usage: GENERATE type count | GENERATE ZIPF key-count request-count s\n";
-        return false;
-    }
-    return generateNamedWorkload(name, input, random, workload, workloadName);
-}
 
-} // namespace
+        if (command == "MODE") {
+            if (!cache || !(input >> first)) {
+                std::cout << "Create a cache, then use MODE FIFO|LRU|LFU|ADAPTIVE.\n";
+                continue;
+            }
+            first = upper(first);
+            if (first == "FIFO") {
+                cache->setMode(Policy::FIFO);
+            } else if (first == "LRU") {
+                cache->setMode(Policy::LRU);
+            } else if (first == "LFU") {
+                cache->setMode(Policy::LFU);
+            } else if (first == "ADAPTIVE") {
+                cache->setMode(Policy::LRU, true);
+            } else {
+                std::cout << "Unknown replacement policy.\n";
+                continue;
+            }
+            std::cout << "Mode changed to " << first << ".\n";
+            continue;
+        }
+        if (command == "WINDOW") {
+            std::size_t window = 0;
+            std::size_t interval = 0;
+            if (!cache || !(input >> window >> interval)
+                || !cache->setAdaptiveParameters(window, interval)) {
+                std::cout << "Usage: create a cache, then WINDOW positive-W positive-E\n";
+            } else {
+                std::cout << "Adaptive parameters set: W=" << window << ", E=" << interval << ".\n";
+            }
+            continue;
+        }
+        if (command == "CLEAR") {
+            if (cache) {
+                cache->clear();
+                std::cout << "Cache and statistics cleared.\n";
+            } else {
+                std::cout << "Create a cache first.\n";
+            }
+            continue;
+        }
+        if (command == "STATS") {
+            if (cache) cache->printStats();
+            else std::cout << "Create a cache first.\n";
+            continue;
+        }
+        if (command == "DISPLAY") {
+            if (!cache) {
+                std::cout << "Create a cache first.\n";
+                continue;
+            }
+            if (cache->policy() == Policy::FIFO) {
+                std::cout << "FIFO order: oldest (HEAD) to newest (TAIL).\n";
+            } else if (cache->policy() == Policy::LFU) {
+                std::cout << "LFU order: least frequent first; ties use LRU.\n";
+            } else {
+                std::cout << "LRU order: most recent (MRU / HEAD) to least recent (LRU / TAIL).\n";
+            }
+            std::cout << "Size: " << cache->size() << '/' << cache->capacity() << '\n';
+            for (const auto& [key, value] : cache->displayOrder()) {
+                std::cout << key << " = " << value;
+                if (cache->policy() == Policy::LFU) {
+                    std::cout << " [frequency=" << cache->frequency(key) << ']';
+                }
+                std::cout << '\n';
+            }
+            continue;
+        }
+
+        if (command == "PUT" || command == "GET" || command == "REMOVE") {
+            if (!cache) {
+                std::cout << "Create a cache first.\n";
+                continue;
+            }
+            if (!(input >> first)) {
+                std::cout << "A key is required.\n";
+                continue;
+            }
+            if (command == "PUT") {
+                if (!(input >> second)) {
+                    std::cout << "Usage: PUT key value\n";
+                    continue;
+                }
+                const std::string evicted = cache->put(first, second);
+                std::cout << "Stored " << first << ".\n";
+                if (!evicted.empty()) {
+                    std::cout << "Evicted " << evicted << ".\n";
+                }
+            } else if (command == "GET") {
+                std::string value;
+                if (cache->get(first, value)) std::cout << "HIT " << value << '\n';
+                else std::cout << "MISS\n";
+            } else {
+                std::cout << (cache->remove(first) ? "Removed " : "Key not found: ") << first << '\n';
+            }
+            continue;
+        }
+
+        std::cout << "Unknown command. Type HELP.\n";
+    }
+    return 0;
+}

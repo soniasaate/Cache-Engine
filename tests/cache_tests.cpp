@@ -77,7 +77,6 @@ int main() {
         assert(cache.frequency("A") == 2);
         assert(cache.frequency("B") == 0);
     }
-
     {
         Cache cache(1);
         cache.put("x", "old");
@@ -138,9 +137,4 @@ int main() {
         assert(changing.size() == 16);
         assert(changing[0].key != changing[8].key);
     }
-
-
-
-
-
 }

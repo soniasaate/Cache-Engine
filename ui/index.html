@@ -37,6 +37,16 @@
       font-size: 26px;
     }
 
+    h3, h4 {
+      margin-top: 0;
+    }
+
+    h4 {
+      margin: 16px 0 8px;
+      color: #c8d5e8;
+      font-size: 14px;
+    }
+
     .muted {
       color: #91a2ba;
     }
@@ -94,6 +104,11 @@
       cursor: pointer;
       margin-top: 12px;
       font-weight: 600;
+      transition: opacity 0.15s ease;
+    }
+
+    button:hover {
+      opacity: 0.92;
     }
 
     button.secondary {
@@ -114,8 +129,9 @@
 
     .stat b {
       display: block;
-      font-size: 20px;
+      font-size: 18px;
       margin-top: 8px;
+      word-break: break-word;
     }
 
     .entries {
@@ -126,15 +142,18 @@
     .entry {
       display: flex;
       justify-content: space-between;
+      gap: 12px;
       padding: 8px;
       border-bottom: 1px solid #2a394d;
     }
 
     canvas {
       width: 100%;
-      height: 230px;
+      height: auto;
       background: #101925;
       border-radius: 10px;
+      margin-bottom: 12px;
+      display: block;
     }
 
     .log {
@@ -142,14 +161,18 @@
       overflow: auto;
       white-space: pre-wrap;
       color: #adbed3;
-      font-family: monospace;
+      font-family: Consolas, monospace;
       font-size: 12px;
+      background: #101925;
+      padding: 10px;
+      border-radius: 10px;
     }
 
     .status {
       color: #75d6ac;
       min-height: 20px;
       margin-top: 8px;
+      font-size: 13px;
     }
 
     @media (max-width: 800px) {
@@ -158,8 +181,13 @@
       .span8 {
         grid-column: span 12;
       }
+
       .stats {
         grid-template-columns: repeat(2, 1fr);
+      }
+
+      .row {
+        flex-direction: column;
       }
     }
   </style>
@@ -176,18 +204,18 @@
       <!-- بخش مدیریت کش زنده -->
       <article class="card span4">
         <h3>کش زنده</h3>
-        <label>ظرفیت</label>
+        <label for="capacity">ظرفیت</label>
         <div class="row">
           <input id="capacity" type="number" min="1" value="8" />
-          <button onclick="createCache()">ایجاد / بازنشانی</button>
+          <button type="button" onclick="createCache()">ایجاد / بازنشانی</button>
         </div>
 
-        <label>سیاست جایگزینی</label>
+        <label for="policy">سیاست جایگزینی</label>
         <select id="policy">
-          <option>LRU</option>
-          <option>FIFO</option>
-          <option>LFU</option>
-          <option>ADAPTIVE</option>
+          <option value="LRU">LRU</option>
+          <option value="FIFO">FIFO</option>
+          <option value="LFU">LFU</option>
+          <option value="ADAPTIVE">ADAPTIVE</option>
         </select>
 
         <div class="row">
@@ -196,9 +224,9 @@
         </div>
 
         <div class="row">
-          <button onclick="put()">PUT</button>
-          <button class="secondary" onclick="get()">GET</button>
-          <button class="secondary" onclick="removeKey()">REMOVE</button>
+          <button type="button" onclick="put()">PUT</button>
+          <button type="button" class="secondary" onclick="get()">GET</button>
+          <button type="button" class="secondary" onclick="removeKey()">REMOVE</button>
         </div>
         <div id="status" class="status"></div>
       </article>
@@ -214,51 +242,51 @@
       <!-- بخش تولید بارکاری (Workload Generator) -->
       <article class="card span6">
         <h3>تولید بارکاری</h3>
-        <label>نوع</label>
+        <label for="kind">نوع</label>
         <select id="kind">
-          <option>HOT</option>
-          <option>SCAN</option>
-          <option>CHANGING</option>
-          <option>RANDOM</option>
-          <option>ZIPF</option>
+          <option value="HOT">HOT</option>
+          <option value="SCAN">SCAN</option>
+          <option value="CHANGING">CHANGING</option>
+          <option value="RANDOM">RANDOM</option>
+          <option value="ZIPF">ZIPF</option>
         </select>
 
         <div class="row">
           <div>
-            <label>تعداد درخواست</label>
+            <label for="count">تعداد درخواست</label>
             <input id="count" type="number" value="500" min="1" />
           </div>
           <div>
-            <label>تعداد کلیدها / اندازه Hot Set</label>
+            <label for="keys">تعداد کلیدها / اندازه Hot Set</label>
             <input id="keys" type="number" value="32" min="1" />
           </div>
         </div>
 
         <div class="row">
           <div>
-            <label>پارامتر تمرکز s برای Zipf</label>
+            <label for="exponent">پارامتر تمرکز s برای Zipf</label>
             <input id="exponent" type="number" value="1" min="0" step="0.1" />
           </div>
           <div>
-            <label>Seed</label>
+            <label for="seed">Seed</label>
             <input id="seed" type="number" value="4051" />
           </div>
         </div>
 
         <div class="row">
           <div>
-            <label>پنجره تطبیقی W</label>
+            <label for="windowSize">پنجره تطبیقی W</label>
             <input id="windowSize" type="number" value="100" min="1" />
           </div>
           <div>
-            <label>فاصله ارزیابی E</label>
+            <label for="evalEvery">فاصله ارزیابی E</label>
             <input id="evalEvery" type="number" value="25" min="1" />
           </div>
         </div>
 
-        <button onclick="generate()">تولید و مقایسه</button>
-        <button class="secondary" onclick="replay()">بازپخش روی کش زنده</button>
-        <button class="secondary" onclick="exportCsv()">ذخیره نتایج CSV</button>
+        <button type="button" onclick="generate()">تولید و مقایسه</button>
+        <button type="button" class="secondary" onclick="replay()">بازپخش روی کش زنده</button>
+        <button type="button" class="secondary" onclick="exportCsv()">ذخیره نتایج CSV</button>
       </article>
 
       <!-- نمودارهای گرافیکی -->
@@ -267,10 +295,10 @@
         <canvas id="chart" width="800" height="260"></canvas>
 
         <h3>Hit Rate با افزایش ظرفیت</h3>
-        <canvas id="capacityChart" width="800" height="200"></canvas>
+        <canvas id="capacityChart" width="800" height="220"></canvas>
 
         <h3>تغییر سیاست Adaptive در ظرفیت‌های مختلف</h3>
-        <canvas id="switchChart" width="800" height="200"></canvas>
+        <canvas id="switchChart" width="800" height="220"></canvas>
       </article>
 
       <!-- لاگ وقایع -->
@@ -290,19 +318,30 @@
 
     const $ = (id) => document.getElementById(id);
 
-    function say(s) {
-      $('status').textContent = s;
-      $('log').textContent = (s + '\n' + $('log').textContent).slice(0, 2000);
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
     }
 
-    function make() {
+    function say(msg) {
+      $('status').textContent = msg;
+      $('log').textContent = (msg + '\n' + $('log').textContent).slice(0, 3000);
+    }
+
+    function make(cap, mode = $('policy').value, effective = 'LRU') {
       return {
+        cap,
         m: new Map(),
         order: [],
         fifo: [],
         stats: { hits: 0, misses: 0, evictions: 0 },
-        mode: $('policy').value,
-        effective: 'LRU',
+        mode,
+        effective,
         switches: 0
       };
     }
@@ -312,47 +351,61 @@
     }
 
     function createCache() {
-      let n = +$('capacity').value;
-      if (n < 1) return say('ظرفیت باید مثبت باشد');
-      cache = make();
-      cache.cap = n;
+      const cap = Math.floor(+$('capacity').value);
+      if (!Number.isFinite(cap) || cap < 1) {
+        return say('ظرفیت باید عدد صحیح مثبت باشد');
+      }
+      $('capacity').value = cap;
+      cache = make(cap, $('policy').value, 'LRU');
       liveWindow = [];
       liveSince = 0;
       draw();
-      say('کش ساخته شد');
+      say(`کش با ظرفیت ${cap} ساخته شد`);
     }
 
     function touch(c, k) {
-      let i = c.order.indexOf(k);
-      if (i >= 0) {
-        c.order.splice(i, 1);
+      const idx = c.order.indexOf(k);
+      if (idx >= 0) {
+        c.order.splice(idx, 1);
         c.order.push(k);
       }
     }
 
     function freqVictim(c) {
-      return c.order.reduce((a, b) => (c.m.get(a).f <= c.m.get(b).f ? a : b));
+      let best = c.order[0];
+      for (let i = 1; i < c.order.length; i++) {
+        const cand = c.order[i];
+        if (c.m.get(cand).f < c.m.get(best).f) {
+          best = cand;
+        }
+      }
+      return best;
     }
 
     function insert(c, k, v) {
       if (c.m.has(k)) {
-        c.m.get(k).v = v;
+        const entry = c.m.get(k);
+        entry.v = v;
         if (active(c) !== 'FIFO') touch(c, k);
         return;
       }
 
       if (c.m.size >= c.cap) {
-        let p = active(c);
-        let victim = (p === 'FIFO') 
-          ? c.fifo[0] 
-          : (p === 'LFU') 
-            ? freqVictim(c) 
+        const p = active(c);
+        const victim = (p === 'FIFO')
+          ? c.fifo[0]
+          : (p === 'LFU')
+            ? freqVictim(c)
             : c.order[0];
 
-        c.order.splice(c.order.indexOf(victim), 1);
-        c.fifo.splice(c.fifo.indexOf(victim), 1);
-        c.m.delete(victim);
-        c.stats.evictions++;
+        if (victim !== undefined) {
+          const orderIdx = c.order.indexOf(victim);
+          if (orderIdx >= 0) c.order.splice(orderIdx, 1);
+          const fifoIdx = c.fifo.indexOf(victim);
+          if (fifoIdx >= 0) c.fifo.splice(fifoIdx, 1);
+          c.m.delete(victim);
+          c.stats.evictions++;
+        }
       }
 
       c.m.set(k, { v, f: 1 });
@@ -363,21 +416,29 @@
     function access(c, k) {
       if (c.m.has(k)) {
         c.stats.hits++;
-        let e = c.m.get(k);
-        let p = active(c);
+        const entry = c.m.get(k);
+        const p = active(c);
         touch(c, k);
-        if (p === 'LFU') e.f++;
+        if (p === 'LFU') entry.f++;
         return true;
       }
       c.stats.misses++;
       return false;
     }
 
-    function observeLive(k) {
-      if (cache.mode !== 'ADAPTIVE') return;
+    function evaluateAdaptive(windowSeq, cap, currentPolicy) {
+      const f = simulate('FIFO', windowSeq, cap, null);
+      const l = simulate('LRU', windowSeq, cap, null);
+      if (f.stats.hits > l.stats.hits) return 'FIFO';
+      if (l.stats.hits > f.stats.hits) return 'LRU';
+      return currentPolicy;
+    }
 
-      let W = Math.max(1, +$('windowSize').value || 100);
-      let E = Math.max(1, +$('evalEvery').value || 25);
+    function observeLive(k) {
+      if (!cache || cache.mode !== 'ADAPTIVE') return;
+
+      const W = Math.max(1, Math.floor(+$('windowSize').value) || 100);
+      const E = Math.max(1, Math.floor(+$('evalEvery').value) || 25);
 
       liveWindow.push(k);
       if (liveWindow.length > W) liveWindow.shift();
@@ -385,13 +446,7 @@
       if (liveWindow.length < W || ++liveSince < E) return;
 
       liveSince = 0;
-      let f = simulate('FIFO', liveWindow, cache.cap, null);
-      let l = simulate('LRU', liveWindow, cache.cap, null);
-      let next = cache.effective;
-
-      if (f.stats.hits > l.stats.hits) next = 'FIFO';
-      else if (l.stats.hits > f.stats.hits) next = 'LRU';
-
+      const next = evaluateAdaptive(liveWindow, cache.cap, cache.effective);
       if (next !== cache.effective) {
         cache.effective = next;
         cache.switches++;
@@ -400,39 +455,41 @@
 
     function put() {
       if (!cache) createCache();
-      let k = $('key').value;
-      if (!k.trim()) return say('کلید نمی‌تواند خالی باشد');
+      if (!cache) return;
+      const k = $('key').value.trim();
+      if (!k) return say('کلید نمی‌تواند خالی باشد');
       insert(cache, k, $('value').value);
       draw();
-      say('داده ذخیره شد');
+      say(`کلید ${k} ذخیره شد`);
     }
 
     function get() {
       if (!cache) return say('ابتدا کش بسازید');
-      let k = $('key').value;
-      if (!k.trim()) return say('کلید نمی‌تواند خالی باشد');
+      const k = $('key').value.trim();
+      if (!k) return say('کلید نمی‌تواند خالی باشد');
 
-      let hit = access(cache, k);
+      const hit = access(cache, k);
       observeLive(k);
-
       if (!hit) insert(cache, k, k);
 
       draw();
-      say(hit ? 'Cache HIT' : 'Cache MISS؛ داده از منبع پشتیبان وارد شد');
+      say(hit ? `Cache HIT برای ${k}` : `Cache MISS برای ${k}؛ داده وارد کش شد`);
     }
 
     function removeKey() {
-      if (!cache) return;
-      let k = $('key').value;
-      if (!k.trim()) return say('کلید نمی‌تواند خالی باشد');
+      if (!cache) return say('ابتدا کش بسازید');
+      const k = $('key').value.trim();
+      if (!k) return say('کلید نمی‌تواند خالی باشد');
 
       if (cache.m.has(k)) {
         cache.m.delete(k);
-        cache.order.splice(cache.order.indexOf(k), 1);
-        cache.fifo.splice(cache.fifo.indexOf(k), 1);
-        say('کلید حذف شد');
+        const orderIdx = cache.order.indexOf(k);
+        if (orderIdx >= 0) cache.order.splice(orderIdx, 1);
+        const fifoIdx = cache.fifo.indexOf(k);
+        if (fifoIdx >= 0) cache.fifo.splice(fifoIdx, 1);
+        say(`کلید ${k} حذف شد`);
       } else {
-        say('کلید یافت نشد');
+        say(`کلید ${k} یافت نشد`);
       }
       draw();
     }
@@ -440,12 +497,13 @@
     function draw() {
       if (!cache) return;
 
-      let shownMode = (cache.mode === 'ADAPTIVE') 
-        ? `ADAPTIVE (${cache.effective})` 
+      const shownMode = (cache.mode === 'ADAPTIVE')
+        ? `ADAPTIVE (${cache.effective})`
         : cache.mode;
 
-      let hitRatio = (cache.stats.hits + cache.stats.misses)
-        ? (100 * cache.stats.hits / (cache.stats.hits + cache.stats.misses)).toFixed(1) + '%'
+      const total = cache.stats.hits + cache.stats.misses;
+      const hitRatio = total
+        ? (100 * cache.stats.hits / total).toFixed(1) + '%'
         : 'N/A';
 
       $('stats').innerHTML = [
@@ -457,41 +515,47 @@
         ['Miss', cache.stats.misses],
         ['Hit Rate', hitRatio],
         ['تغییر سیاست', cache.switches]
-      ].map((x) => `<div class="stat">${x[0]}<b>${x[1]}</b></div>`).join('');
+      ].map(([labelText, val]) => `<div class="stat">${escapeHtml(labelText)}<b>${escapeHtml(val)}</b></div>`).join('');
 
-      let p = active(cache);
-      let order = (p === 'FIFO') 
-        ? [...cache.fifo] 
+      const p = active(cache);
+      let order = (p === 'FIFO')
+        ? [...cache.fifo]
         : [...cache.order].reverse();
 
       if (p === 'LFU') {
         order = [...cache.order].sort((a, b) => cache.m.get(a).f - cache.m.get(b).f);
       }
 
-      $('entries').innerHTML = order.map((k) => 
-        `<div class="entry">
-          <span>${k}${p === 'LFU' ? ' (freq ' + cache.m.get(k).f + ')' : ''}</span>
-          <span>${cache.m.get(k).v}</span>
-        </div>`
-      ).join('') || '<span class="muted">کش خالی است</span>';
+      $('entries').innerHTML = order.map((k) => {
+        const item = cache.m.get(k);
+        const freqLabel = p === 'LFU' ? ` (freq ${item.f})` : '';
+        return `<div class="entry">
+          <span>${escapeHtml(k)}${escapeHtml(freqLabel)}</span>
+          <span>${escapeHtml(item.v)}</span>
+        </div>`;
+      }).join('') || '<span class="muted">کش خالی است</span>';
     }
 
     function rng(seed) {
+      let s = (Number(seed) || 0) | 0;
       return () => {
-        seed |= 0;
-        seed = (seed + 0x6D2B79F5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+        s = (s + 0x6D2B79F5) | 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     }
 
     function generate() {
-      let n = +$('count').value;
-      let N = +$('keys').value;
-      let s = +$('exponent').value;
-      let rand = rng(+$('seed').value);
-      let type = $('kind').value;
+      const n = Math.max(1, Math.floor(+$('count').value) || 500);
+      const N = Math.max(1, Math.floor(+$('keys').value) || 32);
+      const rawS = +$('exponent').value;
+      const s = Number.isFinite(rawS) && rawS >= 0 ? rawS : 1;
+      const rand = rng(+$('seed').value || 4051);
+      const type = $('kind').value;
+
+      $('count').value = n;
+      $('keys').value = N;
 
       work = [];
       let weights = [];
@@ -500,7 +564,7 @@
         for (let i = 1; i <= N; i++) {
           weights.push(1 / Math.pow(i, s));
         }
-        let sum = weights.reduce((a, b) => a + b, 0);
+        const sum = weights.reduce((a, b) => a + b, 0);
         weights = weights.map((x) => x / sum);
       }
 
@@ -509,7 +573,8 @@
         if (type === 'SCAN') {
           x = i;
         } else if (type === 'CHANGING') {
-          x = Math.floor(i / Math.max(1, n / 4)) * N + Math.floor(rand() * N);
+          const phase = Math.floor((i * 4) / n);
+          x = phase * N + Math.floor(rand() * N);
         } else if (type === 'ZIPF') {
           let r = rand();
           let j = 0;
@@ -524,35 +589,32 @@
       }
 
       compare();
-      say(`بارکاری ${type} با ${n} درخواست آماده شد`);
+      say(`بارکاری ${type} با ${n} درخواست تولید و مقایسه شد`);
     }
 
     function simulate(policy, requests, cap, initial = null, adaptiveStart = 'LRU') {
-      let adaptive = (policy === 'ADAPTIVE');
+      const adaptive = (policy === 'ADAPTIVE');
       let effective = adaptive ? adaptiveStart : policy;
-      let W = Math.max(1, +$('windowSize').value || 100);
-      let E = Math.max(1, +$('evalEvery').value || 25);
+      const W = Math.max(1, Math.floor(+$('windowSize').value) || 100);
+      const E = Math.max(1, Math.floor(+$('evalEvery').value) || 25);
 
-      let c = {
-        cap,
-        mode: effective,
-        m: new Map(),
-        order: [],
-        fifo: [],
-        stats: { hits: 0, misses: 0, evictions: 0 }
-      };
-
-      let window = [];
+      const c = make(cap, effective, effective);
+      const window = [];
       let switches = 0;
       let since = 0;
 
       if (initial) {
-        initial.entries.forEach(([k, e]) => c.m.set(k, { v: e.v, f: e.f || 1 }));
-        c.order = initial.lruOrder.slice();
-        c.fifo = initial.fifoOrder.slice();
+        const allowed = new Set(initial.entries.slice(0, cap).map(([k]) => k));
+        for (const [k, e] of initial.entries) {
+          if (allowed.has(k)) {
+            c.m.set(k, { v: e.v, f: e.f || 1 });
+          }
+        }
+        c.order = initial.lruOrder.filter((k) => allowed.has(k));
+        c.fifo = initial.fifoOrder.filter((k) => allowed.has(k));
       }
 
-      requests.forEach((k) => {
+      for (const k of requests) {
         if (!access(c, k)) insert(c, k, k);
 
         if (adaptive) {
@@ -561,23 +623,18 @@
 
           if (window.length === W && ++since >= E) {
             since = 0;
-            let f = simulate('FIFO', window, cap, null);
-            let l = simulate('LRU', window, cap, null);
-            let next = effective;
-
-            if (f.stats.hits > l.stats.hits) next = 'FIFO';
-            else if (l.stats.hits > f.stats.hits) next = 'LRU';
-
+            const next = evaluateAdaptive(window, cap, effective);
             if (next !== effective) {
               effective = next;
               c.mode = next;
+              c.effective = next;
               switches++;
             }
           }
         }
-      });
+      }
 
-      return { mode: policy, stats: c.stats, switches };
+      return { mode: policy, cap, stats: c.stats, switches };
     }
 
     function initialFor() {
@@ -590,10 +647,10 @@
     }
 
     function compare() {
-      if (!work.length) return;
-      let cap = cache?.cap || +$('capacity').value || 8;
-      let initial = initialFor();
-      let start = (cache?.mode === 'ADAPTIVE') ? cache.effective : 'LRU';
+      if (!work.length) return say('ابتدا یک بارکاری تولید کنید');
+      const cap = cache?.cap || Math.max(1, Math.floor(+$('capacity').value) || 8);
+      const initial = initialFor();
+      const start = (cache?.mode === 'ADAPTIVE') ? cache.effective : 'LRU';
 
       results = ['FIFO', 'LRU', 'LFU'].map((p) => simulate(p, work, cap, initial));
       results.push(simulate('ADAPTIVE', work, cap, initial, start));
@@ -603,104 +660,132 @@
     }
 
     function drawChart() {
-      let c = $('chart');
-      let ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, c.width, c.height);
+      const canvas = $('chart');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      let colors = ['#55a6ff', '#40d6aa', '#ffc857', '#dc7cff'];
+      const colors = ['#55a6ff', '#40d6aa', '#ffc857', '#dc7cff'];
+      ctx.font = '14px Tahoma, sans-serif';
 
       results.forEach((r, i) => {
-        let x = 40 + i * 185;
-        let total = r.stats.hits + r.stats.misses;
-        let h = total ? (200 * r.stats.hits / total) : 0;
+        const x = 60 + i * 180;
+        const total = r.stats.hits + r.stats.misses;
+        const rate = total ? (100 * r.stats.hits / total) : 0;
+        const h = (rate / 100) * 180;
 
-        ctx.fillStyle = colors[i];
-        ctx.fillRect(x, 220 - h, 90, h);
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fillRect(x, 210 - h, 90, h);
 
         ctx.fillStyle = '#e8eef8';
         ctx.textAlign = 'center';
-        ctx.fillText(r.mode, x + 45, 244);
-        ctx.fillText((h / 2).toFixed(1) + '%', x + 45, 210 - h);
+        ctx.fillText(r.mode, x + 45, 236);
+        ctx.fillText(rate.toFixed(1) + '%', x + 45, Math.max(18, 202 - h));
       });
     }
 
     function replay() {
       if (!cache) return say('ابتدا کش بسازید');
-      work.forEach((k) => {
-        if (!access(cache, k)) insert(cache, k, k);
-      });
+      if (!work.length) return say('ابتدا بارکاری تولید کنید');
+
+      for (const k of work) {
+        const hit = access(cache, k);
+        observeLive(k);
+        if (!hit) insert(cache, k, k);
+      }
+
       draw();
-      say(`${work.length} درخواست بازپخش شد`);
+      say(`${work.length} درخواست روی کش زنده بازپخش شد`);
     }
 
     function drawCapacityCharts() {
       if (!work.length) return;
-      let base = cache?.cap || +$('capacity').value || 8;
-      let caps = [Math.max(1, Math.floor(base / 2)), base, base * 2];
-      let policies = ['FIFO', 'LRU', 'LFU', 'ADAPTIVE'];
+      const base = cache?.cap || Math.max(1, Math.floor(+$('capacity').value) || 8);
+      const caps = [Math.max(1, Math.floor(base / 2)), base, base * 2];
+      const policies = ['FIFO', 'LRU', 'LFU', 'ADAPTIVE'];
 
-      for (let id of ['capacityChart', 'switchChart']) {
-        let ctx = $(id).getContext('2d');
-        ctx.clearRect(0, 0, 800, 220);
-      }
+      const c1 = $('capacityChart').getContext('2d');
+      const c2 = $('switchChart').getContext('2d');
+      c1.clearRect(0, 0, 800, 220);
+      c2.clearRect(0, 0, 800, 220);
 
-      let c1 = $('capacityChart').getContext('2d');
-      let c2 = $('switchChart').getContext('2d');
-      let colors = ['#55a6ff', '#40d6aa', '#ffc857', '#dc7cff'];
+      const colors = ['#55a6ff', '#40d6aa', '#ffc857', '#dc7cff'];
+      c1.font = '12px Tahoma, sans-serif';
+      c2.font = '12px Tahoma, sans-serif';
+
+      let maxSwitches = 1;
+      const precomputed = caps.map((cap) =>
+        policies.map((p) => {
+          const r = simulate(p, work, cap, null);
+          if ((r.switches || 0) > maxSwitches) maxSwitches = r.switches;
+          return r;
+        })
+      );
 
       caps.forEach((cap, j) => {
+        const groupX = 40 + j * 245;
+
         policies.forEach((p, i) => {
-          let r = simulate(p, work, cap, null);
-          let total = r.stats.hits + r.stats.misses;
-          let rate = total ? (100 * r.stats.hits / total) : 0;
-          let x = 40 + j * 245 + i * 45;
-          let h = 1.6 * rate;
+          const r = precomputed[j][i];
+          const total = r.stats.hits + r.stats.misses;
+          const rate = total ? (100 * r.stats.hits / total) : 0;
+          const barX = groupX + i * 45;
+          const h1 = (rate / 100) * 150;
+          const h2 = ((r.switches || 0) / maxSwitches) * 150;
 
           c1.fillStyle = colors[i];
-          c1.fillRect(x, 175 - h, 30, h);
+          c1.fillRect(barX, 170 - h1, 30, h1);
 
           c2.fillStyle = colors[i];
-          c2.fillRect(x, 175 - Math.min(170, r.switches * 12), 30, Math.min(170, r.switches * 12));
+          c2.fillRect(barX, 170 - h2, 30, h2);
 
-          if (j === 0) c1.fillText(p, x, 195);
+          if (j === 0) {
+            c1.fillStyle = '#aab8ca';
+            c1.textAlign = 'center';
+            c1.fillText(p, barX + 15, 190);
+          }
         });
-      });
 
-      caps.forEach((cap, j) => {
         c1.fillStyle = '#e8eef8';
-        c1.fillText('ظرفیت ' + cap, 45 + j * 245, 215);
+        c1.textAlign = 'center';
+        c1.fillText('ظرفیت ' + cap, groupX + 82, 210);
 
         c2.fillStyle = '#e8eef8';
-        c2.fillText('ظرفیت ' + cap, 45 + j * 245, 215);
+        c2.textAlign = 'center';
+        c2.fillText('ظرفیت ' + cap, groupX + 82, 210);
       });
     }
 
     function exportCsv() {
-      if (!results.length) return say('ابتدا workload را مقایسه کنید');
+      if (!results.length) return say('ابتدا بارکاری را تولید یا مقایسه کنید');
 
-      let rows = [
+      const rows = [
         'workload,mode,capacity,requests,hits,misses,hit_rate,miss_rate,evictions,switches',
         ...results.map((r) => {
-          let total = r.stats.hits + r.stats.misses;
+          const total = r.stats.hits + r.stats.misses;
+          const cap = r.cap || cache?.cap || +$('capacity').value || 8;
           return [
             $('kind').value,
             r.mode,
-            cache?.cap || $('capacity').value,
+            cap,
             work.length,
             r.stats.hits,
             r.stats.misses,
-            total ? (100 * r.stats.hits / total).toFixed(3) : 0,
-            total ? (100 * r.stats.misses / total).toFixed(3) : 0,
+            total ? (100 * r.stats.hits / total).toFixed(3) : '0.000',
+            total ? (100 * r.stats.misses / total).toFixed(3) : '0.000',
             r.stats.evictions,
             r.switches || 0
           ].join(',');
         })
       ];
 
-      let a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
       a.download = 'cache-results.csv';
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      say('فایل cache-results.csv دانلود شد');
     }
 
     $('policy').onchange = () => {
@@ -711,15 +796,11 @@
         liveWindow = [];
         liveSince = 0;
         draw();
+        say(`حالت کش به ${cache.mode} تغییر کرد`);
       }
     };
 
-    // مقداردهی اولیه برنامه
     createCache();
   </script>
 </body>
 </html>
-
-
-
-
