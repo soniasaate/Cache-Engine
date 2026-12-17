@@ -164,3 +164,119 @@
     }
   </style>
 </head>
+
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <h1>موتور کش تطبیقی</h1>
+      <div class="muted">مدیریت کش، تولید بارکاری، مقایسه سیاست‌ها و خروجی CSV</div>
+    </header>
+
+    <section class="grid">
+      <!-- بخش مدیریت کش زنده -->
+      <article class="card span4">
+        <h3>کش زنده</h3>
+        <label>ظرفیت</label>
+        <div class="row">
+          <input id="capacity" type="number" min="1" value="8" />
+          <button onclick="createCache()">ایجاد / بازنشانی</button>
+        </div>
+
+        <label>سیاست جایگزینی</label>
+        <select id="policy">
+          <option>LRU</option>
+          <option>FIFO</option>
+          <option>LFU</option>
+          <option>ADAPTIVE</option>
+        </select>
+
+        <div class="row">
+          <input id="key" placeholder="کلید" />
+          <input id="value" placeholder="مقدار" />
+        </div>
+
+        <div class="row">
+          <button onclick="put()">PUT</button>
+          <button class="secondary" onclick="get()">GET</button>
+          <button class="secondary" onclick="removeKey()">REMOVE</button>
+        </div>
+        <div id="status" class="status"></div>
+      </article>
+
+      <!-- پنل آمار و مشاهده ترتیب قربانی -->
+      <article class="card span8">
+        <h3>وضعیت و آمار</h3>
+        <div id="stats" class="stats"></div>
+        <h4>محتوای کش ـ ترتیب قربانی بعدی</h4>
+        <div id="entries" class="entries"></div>
+      </article>
+
+      <!-- بخش تولید بارکاری (Workload Generator) -->
+      <article class="card span6">
+        <h3>تولید بارکاری</h3>
+        <label>نوع</label>
+        <select id="kind">
+          <option>HOT</option>
+          <option>SCAN</option>
+          <option>CHANGING</option>
+          <option>RANDOM</option>
+          <option>ZIPF</option>
+        </select>
+
+        <div class="row">
+          <div>
+            <label>تعداد درخواست</label>
+            <input id="count" type="number" value="500" min="1" />
+          </div>
+          <div>
+            <label>تعداد کلیدها / اندازه Hot Set</label>
+            <input id="keys" type="number" value="32" min="1" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>پارامتر تمرکز s برای Zipf</label>
+            <input id="exponent" type="number" value="1" min="0" step="0.1" />
+          </div>
+          <div>
+            <label>Seed</label>
+            <input id="seed" type="number" value="4051" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>پنجره تطبیقی W</label>
+            <input id="windowSize" type="number" value="100" min="1" />
+          </div>
+          <div>
+            <label>فاصله ارزیابی E</label>
+            <input id="evalEvery" type="number" value="25" min="1" />
+          </div>
+        </div>
+
+        <button onclick="generate()">تولید و مقایسه</button>
+        <button class="secondary" onclick="replay()">بازپخش روی کش زنده</button>
+        <button class="secondary" onclick="exportCsv()">ذخیره نتایج CSV</button>
+      </article>
+
+      <!-- نمودارهای گرافیکی -->
+      <article class="card span6">
+        <h3>نمودار Hit Rate الگوریتم‌ها</h3>
+        <canvas id="chart" width="800" height="260"></canvas>
+
+        <h3>Hit Rate با افزایش ظرفیت</h3>
+        <canvas id="capacityChart" width="800" height="200"></canvas>
+
+        <h3>تغییر سیاست Adaptive در ظرفیت‌های مختلف</h3>
+        <canvas id="switchChart" width="800" height="200"></canvas>
+      </article>
+
+      <!-- لاگ وقایع -->
+      <article class="card span12">
+        <h3>رویدادها</h3>
+        <div id="log" class="log"></div>
+      </article>
+    </section>
+  </main>
