@@ -78,3 +78,16 @@ public:
     std::size_t windowSize() const;
     std::size_t evaluationInterval() const;
     std::uint64_t frequency(const std::string&) const;
+
+    void setMode(Policy, bool adaptive = false);
+    bool setAdaptiveParameters(std::size_t window, std::size_t interval);
+    std::string put(const std::string& key, const std::string& value);
+    bool get(const std::string& key, std::string& value);
+    bool remove(const std::string& key);
+    void clear();
+
+    std::vector<std::pair<std::string, std::string>> entries() const;
+    std::vector<std::pair<std::string, std::string>> displayOrder() const;
+    void printStats() const;
+    static double hitRate(const Stats&);
+};
