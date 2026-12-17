@@ -77,4 +77,70 @@ int main() {
         assert(cache.frequency("A") == 2);
         assert(cache.frequency("B") == 0);
     }
+
+    {
+        Cache cache(1);
+        cache.put("x", "old");
+        cache.put("x", "new");
+        std::string value;
+        assert(cache.size() == 1 && cache.get("x", value) && value == "new");
+        assert(cache.remove("x") && cache.size() == 0);
+        cache.clear();
+        assert(cache.stats().hits == 0 && cache.stats().misses == 0);
+        const auto size = cache.size();
+        assert(!cache.remove("missing") && cache.size() == size);
+    }
+    {
+        bool rejected = false;
+        try { Cache invalid(0); } catch (const std::invalid_argument&) { rejected = true; }
+        assert(rejected);
+    }
+    {
+        std::mt19937 firstRandom(17);
+        std::mt19937 secondRandom(17);
+        const auto first = makeWorkload("ZIPF", 1000, firstRandom, 20, 1.3);
+        const auto second = makeWorkload("ZIPF", 1000, secondRandom, 20, 1.3);
+        assert(first.size() == 1000 && first.size() == second.size());
+        for (std::size_t i = 0; i < first.size(); ++i) {
+            assert(first[i].key == second[i].key);
+        }
+    }
+    {
+        const std::vector<Request> requests = {
+            {"GET", "A", {}}, {"GET", "A", {}}, {"GET", "B", {}}
+        };
+        const auto result = runWorkload(requests, 1, Policy::LRU);
+        assert(result.stats.misses == 2);
+        assert(result.stats.hits == 1);
+        assert(result.stats.evictions == 1);
+    }
+    {
+        Cache cache(3);
+        assert(cache.setAdaptiveParameters(6, 1));
+        assert(cache.windowSize() == 6 && cache.evaluationInterval() == 1);
+        cache.setMode(Policy::LRU, true);
+        std::string value;
+        for (const auto& key : {"A", "B", "C", "A", "D", "B"}) {
+            cache.get(key, value);
+        }
+        assert(cache.stats().misses == 6 && cache.stats().hits == 0);
+        assert(cache.stats().evictions == 0);
+        assert(cache.switches() > 0);
+        assert(cache.policy() == Policy::FIFO);
+        cache.setMode(Policy::LRU);
+        assert(cache.switches() == 0);
+    }
+    {
+        std::mt19937 random(9);
+        const auto scan = makeWorkload("SCAN", 12, random);
+        assert(scan.size() == 12 && scan.front().key == "K0" && scan.back().key == "K11");
+        const auto changing = makeWorkload("CHANGING", 16, random, 2);
+        assert(changing.size() == 16);
+        assert(changing[0].key != changing[8].key);
+    }
+
+
+
+
+
 }
