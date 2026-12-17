@@ -1,5 +1,7 @@
 #include "cache.hpp"
 
+#include <iomanip>
+#include <iostream>
 #include <stdexcept>
 
 void Cache::initialize(Link& root) {
@@ -37,9 +39,38 @@ std::size_t Cache::capacity() const { return capacity_; }
 std::size_t Cache::size() const { return data_.size(); }
 const Stats& Cache::stats() const { return stats_; }
 Policy Cache::policy() const { return policy_; }
+bool Cache::adaptive() const { return adaptive_; }
+std::uint64_t Cache::switches() const { return switches_; }
+std::size_t Cache::windowSize() const { return windowSize_; }
+std::size_t Cache::evaluationInterval() const { return evaluateEvery_; }
 
-void Cache::setMode(Policy policy) {
+std::uint64_t Cache::frequency(const std::string& key) const {
+    const auto item = data_.find(key);
+    return item == data_.end() ? 0 : item->second->frequency;
+}
+
+void Cache::setMode(Policy policy, bool adaptive) {
     policy_ = policy;
+    adaptive_ = adaptive;
+    switches_ = 0;
+    windowHead_ = 0;
+    windowCount_ = 0;
+    sinceEvaluation_ = 0;
+}
+
+bool Cache::setAdaptiveParameters(std::size_t window, std::size_t interval) {
+    constexpr std::size_t maxParameter = 1'000'000;
+    if (window == 0 || interval == 0 || window > maxParameter || interval > maxParameter) {
+        return false;
+    }
+
+    windowSize_ = window;
+    evaluateEvery_ = interval;
+    windowBuffer_.assign(window, std::string{});
+    windowHead_ = 0;
+    windowCount_ = 0;
+    sinceEvaluation_ = 0;
+    return true;
 }
 
 void Cache::touchRecency(Node& node) {
@@ -47,19 +78,63 @@ void Cache::touchRecency(Node& node) {
     insertBefore(lruRoot_, node.lruLink);
 }
 
+void Cache::touch(Node& node) {
+    touchRecency(node);
+    const std::uint64_t oldFrequency = node.frequency++;
+    const auto oldBucket = frequencyBuckets_.find(oldFrequency);
+    if (oldBucket != frequencyBuckets_.end()) {
+        unlink(node.freqLink);
+        if (--oldBucket->second.size == 0) {
+            frequencyBuckets_.erase(oldBucket);
+        }
+    }
+
+    auto& newBucket = frequencyBuckets_[node.frequency];
+    if (newBucket.size == 0) {
+        initialize(newBucket.root);
+    }
+    insertBefore(newBucket.root, node.freqLink);
+    ++newBucket.size;
+
+    minFrequency_ = frequencyBuckets_.begin()->first;
+    minBucket_ = &frequencyBuckets_.begin()->second;
+}
+
 void Cache::removeNode(Node& node) {
     unlink(node.fifoLink);
     unlink(node.lruLink);
+
+    const auto bucket = frequencyBuckets_.find(node.frequency);
+    if (bucket != frequencyBuckets_.end()) {
+        unlink(node.freqLink);
+        if (--bucket->second.size == 0) {
+            frequencyBuckets_.erase(bucket);
+        }
+    }
+
     data_.erase(node.key);
     delete &node;
+
+    if (frequencyBuckets_.empty()) {
+        minFrequency_ = 0;
+        minBucket_ = nullptr;
+    } else {
+        minFrequency_ = frequencyBuckets_.begin()->first;
+        minBucket_ = &frequencyBuckets_.begin()->second;
+    }
 }
 
 std::string Cache::put(const std::string& key, const std::string& value) {
     const auto existing = data_.find(key);
     if (existing != data_.end()) {
         existing->second->value = value;
-        if (policy_ == Policy::LRU) {
-            touchRecency(*existing->second);
+        touchRecency(*existing->second);
+        if (policy_ == Policy::LFU) {
+            auto bucket = frequencyBuckets_.find(existing->second->frequency);
+            if (bucket != frequencyBuckets_.end()) {
+                unlink(existing->second->freqLink);
+                insertBefore(bucket->second.root, existing->second->freqLink);
+            }
         }
         return {};
     }
@@ -69,8 +144,10 @@ std::string Cache::put(const std::string& key, const std::string& value) {
         Node* victim = nullptr;
         if (policy_ == Policy::FIFO) {
             victim = fifoRoot_.next->owner;
-        } else {
+        } else if (policy_ == Policy::LRU) {
             victim = lruRoot_.next->owner;
+        } else if (minBucket_ != nullptr && minBucket_->size > 0) {
+            victim = minBucket_->root.next->owner;
         }
 
         if (victim != nullptr) {
@@ -85,25 +162,37 @@ std::string Cache::put(const std::string& key, const std::string& value) {
     node->value = value;
     node->fifoLink.owner = node;
     node->lruLink.owner = node;
+    node->freqLink.owner = node;
 
     insertBefore(fifoRoot_, node->fifoLink);
     insertBefore(lruRoot_, node->lruLink);
+
+    auto& firstBucket = frequencyBuckets_[1];
+    if (firstBucket.size == 0) {
+        initialize(firstBucket.root);
+    }
+    insertBefore(firstBucket.root, node->freqLink);
+    ++firstBucket.size;
     data_[key] = node;
+
+    minFrequency_ = frequencyBuckets_.begin()->first;
+    minBucket_ = &frequencyBuckets_.begin()->second;
     return evictedKey;
 }
 
 bool Cache::get(const std::string& key, std::string& value) {
     const auto item = data_.find(key);
-    if (item == data_.end()) {
+    const bool found = item != data_.end();
+    if (found) {
+        ++stats_.hits;
+        value = item->second->value;
+        touch(*item->second);
+    } else {
         ++stats_.misses;
-        return false;
     }
-    ++stats_.hits;
-    value = item->second->value;
-    if (policy_ == Policy::LRU) {
-        touchRecency(*item->second);
-    }
-    return true;
+
+    observe(key);
+    return found;
 }
 
 bool Cache::remove(const std::string& key) {
@@ -198,30 +287,6 @@ std::vector<std::string> Cache::recentWindow() const {
         result.push_back(windowBuffer_[(windowHead_ + i) % windowSize_]);
     }
     return result;
-}
-
-std::vector<std::string> Cache::recentWindow() const {
-    std::vector<std::string> result;
-    result.reserve(windowCount_);
-    for (std::size_t i = 0; i < windowCount_; ++i) {
-        result.push_back(windowBuffer_[(windowHead_ + i) % windowSize_]);
-    }
-    return result;
-}
-
-bool Cache::setAdaptiveParameters(std::size_t window, std::size_t interval) {
-    constexpr std::size_t maxParameter = 1'000'000;
-    if (window == 0  interval == 0  window > maxParameter || interval > maxParameter) {
-        return false;
-    }
-
-    windowSize_ = window;
-    evaluateEvery_ = interval;
-    windowBuffer_.assign(window, std::string{});
-    windowHead_ = 0;
-    windowCount_ = 0;
-    sinceEvaluation_ = 0;
-    return true;
 }
 
 void Cache::observe(const std::string& key) {
