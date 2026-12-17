@@ -199,3 +199,76 @@ std::vector<std::string> Cache::recentWindow() const {
     }
     return result;
 }
+
+std::vector<std::string> Cache::recentWindow() const {
+    std::vector<std::string> result;
+    result.reserve(windowCount_);
+    for (std::size_t i = 0; i < windowCount_; ++i) {
+        result.push_back(windowBuffer_[(windowHead_ + i) % windowSize_]);
+    }
+    return result;
+}
+
+bool Cache::setAdaptiveParameters(std::size_t window, std::size_t interval) {
+    constexpr std::size_t maxParameter = 1'000'000;
+    if (window == 0  interval == 0  window > maxParameter || interval > maxParameter) {
+        return false;
+    }
+
+    windowSize_ = window;
+    evaluateEvery_ = interval;
+    windowBuffer_.assign(window, std::string{});
+    windowHead_ = 0;
+    windowCount_ = 0;
+    sinceEvaluation_ = 0;
+    return true;
+}
+
+void Cache::observe(const std::string& key) {
+    if (!adaptive_) {
+        return;
+    }
+    if (windowBuffer_.size() != windowSize_) {
+        windowBuffer_.assign(windowSize_, std::string{});
+    }
+
+    const std::size_t writeIndex = (windowHead_ + windowCount_) % windowSize_;
+    windowBuffer_[writeIndex] = key;
+    if (windowCount_ < windowSize_) {
+        ++windowCount_;
+    } else {
+        windowHead_ = (windowHead_ + 1) % windowSize_;
+    }
+
+    if (windowCount_ < windowSize_ || ++sinceEvaluation_ < evaluateEvery_) {
+        return;
+    }
+    sinceEvaluation_ = 0;
+
+    const auto requests = recentWindow();
+    const auto simulate = [this, &requests](Policy policy) {
+        Cache shadow(capacity_);
+        shadow.setMode(policy);
+        for (const auto& request : requests) {
+            std::string ignored;
+            if (!shadow.get(request, ignored)) {
+                shadow.put(request, request);
+            }
+        }
+        return shadow.stats();
+    };
+
+    const Stats fifoStats = simulate(Policy::FIFO);
+    const Stats lruStats = simulate(Policy::LRU);
+    Policy selected = policy_;
+    if (fifoStats.hits > lruStats.hits) {
+        selected = Policy::FIFO;
+    } else if (lruStats.hits > fifoStats.hits) {
+        selected = Policy::LRU;
+    }
+
+    if (selected != policy_) {
+        policy_ = selected;
+        ++switches_;
+    }
+}
