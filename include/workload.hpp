@@ -30,3 +30,20 @@ std::vector<Request> makeWorkload(
     std::mt19937& random,
     std::size_t hotSetSize = 4,
     double zipfExponent = 1.0);
+
+std::vector<Request> readWorkload(const std::string& path, std::string& error);
+bool saveWorkload(const std::string& path, const std::vector<Request>& requests);
+
+Result runWorkload(
+    const std::vector<Request>& requests,
+    std::size_t capacity,
+    Policy policy,
+    const std::vector<std::pair<std::string, std::string>>& initial = {},
+    bool adaptive = false,
+    const std::string& workloadName = {},
+    std::size_t window = 100,
+    std::size_t interval = 25);
+
+void showResult(const Result&);
+bool saveCsv(const std::string& path, const std::vector<Result>& results);
+bool parsePositive(const std::string&, std::size_t&);
