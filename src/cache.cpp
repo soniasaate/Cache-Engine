@@ -56,6 +56,9 @@ void Cache::setMode(Policy policy, bool adaptive) {
     windowHead_ = 0;
     windowCount_ = 0;
     sinceEvaluation_ = 0;
+    for (auto& key : windowBuffer_) {
+        key.clear();
+    }
 }
 
 bool Cache::setAdaptiveParameters(std::size_t window, std::size_t interval) {
@@ -146,15 +149,24 @@ std::string Cache::put(const std::string& key, const std::string& value) {
             victim = fifoRoot_.next->owner;
         } else if (policy_ == Policy::LRU) {
             victim = lruRoot_.next->owner;
-        } else if (minBucket_ != nullptr && minBucket_->size > 0) {
-            victim = minBucket_->root.next->owner;
+        } else {
+            FrequencyBucket* bucket = minBucket_;
+            if (bucket == nullptr || bucket->size == 0) {
+                bucket = frequencyBuckets_.empty()
+                    ? nullptr
+                    : &frequencyBuckets_.begin()->second;
+            }
+            if (bucket != nullptr && bucket->size > 0) {
+                victim = bucket->root.next->owner;
+            }
         }
 
-        if (victim != nullptr) {
-            evictedKey = victim->key;
-            removeNode(*victim);
-            ++stats_.evictions;
+        if (victim == nullptr) {
+            throw std::logic_error("Cache replacement state is inconsistent");
         }
+        evictedKey = victim->key;
+        removeNode(*victim);
+        ++stats_.evictions;
     }
 
     auto* node = new Node;
@@ -216,6 +228,9 @@ void Cache::clear() {
     windowHead_ = 0;
     windowCount_ = 0;
     sinceEvaluation_ = 0;
+    for (auto& key : windowBuffer_) {
+        key.clear();
+    }
     switches_ = 0;
     minFrequency_ = 0;
     minBucket_ = nullptr;

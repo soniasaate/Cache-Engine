@@ -2,11 +2,44 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+
+namespace {
+
+std::string trimLeft(std::string value) {
+    if (!value.empty() && value.back() == '\r') {
+        value.pop_back();
+    }
+    const auto first = value.find_first_not_of(" \t\r");
+    if (first == std::string::npos) {
+        return {};
+    }
+    value.erase(0, first);
+    return value;
+}
+
+std::string csvField(const std::string& value) {
+    if (value.find_first_of(",\"\r\n") == std::string::npos) {
+        return value;
+    }
+
+    std::string escaped;
+    escaped.reserve(value.size() + 2);
+    escaped.push_back('"');
+    for (const char character : value) {
+        if (character == '"') {
+            escaped.push_back('"');
+        }
+        escaped.push_back(character);
+    }
+    escaped.push_back('"');
+    return escaped;
+}
+
+} // namespace
 
 std::string upper(std::string value) {
     for (char& character : value) {
@@ -28,8 +61,7 @@ std::vector<Request> makeWorkload(
     std::string name,
     std::size_t count,
     std::mt19937& random,
-    std::size_t hotSetSize,
-    double zipfExponent) {
+    std::size_t hotSetSize) {
     name = upper(std::move(name));
     hotSetSize = std::max<std::size_t>(1, hotSetSize);
 
@@ -58,26 +90,6 @@ std::vector<Request> makeWorkload(
         for (std::size_t i = 0; i < count; ++i) {
             requests.push_back({"GET", "K" + std::to_string(key(random)), {}});
         }
-    } else if (name == "ZIPF") {
-        if (!std::isfinite(zipfExponent) || zipfExponent < 0.0) {
-            return {};
-        }
-
-        std::vector<double> probabilities(hotSetSize);
-        double probabilitySum = 0.0;
-        for (std::size_t rank = 1; rank <= hotSetSize; ++rank) {
-            const double weight = 1.0 / std::pow(static_cast<double>(rank), zipfExponent);
-            probabilities[rank - 1] = weight;
-            probabilitySum += weight;
-        }
-        for (double& probability : probabilities) {
-            probability /= probabilitySum;
-        }
-
-        std::discrete_distribution<std::size_t> key(probabilities.begin(), probabilities.end());
-        for (std::size_t i = 0; i < count; ++i) {
-            requests.push_back({"GET", "K" + std::to_string(key(random)), {}});
-        }
     }
 
     return requests;
@@ -96,7 +108,7 @@ std::vector<Request> readWorkload(const std::string& path, std::string& error) {
     while (std::getline(input, line)) {
         ++lineNumber;
         std::istringstream parser(line);
-        std::string operation, key, value;
+        std::string operation, key;
         if (!(parser >> operation)) {
             continue;
         }
@@ -108,7 +120,14 @@ std::vector<Request> readWorkload(const std::string& path, std::string& error) {
             }
             requests.push_back({operation, key, {}});
         } else if (operation == "PUT") {
-            if (!(parser >> key >> value)) {
+            if (!(parser >> key)) {
+                error = "PUT requires a key and value at line " + std::to_string(lineNumber);
+                return {};
+            }
+            std::string value;
+            std::getline(parser, value);
+            value = trimLeft(std::move(value));
+            if (value.empty()) {
                 error = "PUT requires a key and value at line " + std::to_string(lineNumber);
                 return {};
             }
@@ -202,7 +221,8 @@ bool saveCsv(const std::string& path, const std::vector<Result>& results) {
     for (const auto& result : results) {
         const double total = static_cast<double>(result.stats.hits + result.stats.misses);
         const double missRate = total == 0.0 ? 0.0 : 100.0 * result.stats.misses / total;
-        output << result.workloadName << ',' << result.mode << ',' << result.capacity << ',' << result.requests << ','
+        output << csvField(result.workloadName) << ',' << csvField(result.mode) << ','
+               << result.capacity << ',' << result.requests << ','
                << result.stats.hits << ',' << result.stats.misses << ','
                << Cache::hitRate(result.stats) << ',' << missRate << ','
                << result.stats.evictions << ',' << result.switches << '\n';

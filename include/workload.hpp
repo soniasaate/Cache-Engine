@@ -28,8 +28,7 @@ std::vector<Request> makeWorkload(
     std::string name,
     std::size_t count,
     std::mt19937& random,
-    std::size_t hotSetSize = 4,
-    double zipfExponent = 1.0);
+    std::size_t hotSetSize = 4);
 
 std::vector<Request> readWorkload(const std::string& path, std::string& error);
 bool saveWorkload(const std::string& path, const std::vector<Request>& requests);

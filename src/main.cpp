@@ -1,6 +1,5 @@
 #include "workload.hpp"
 
-#include <cmath>
 #include <iostream>
 #include <memory>
 #include <random>
@@ -17,12 +16,9 @@ void printHelp() {
         << "WINDOW W E\n"
         << "SEED number\n"
         << "GENERATE HOT|SCAN|CHANGING|RANDOM request-count\n"
-        << "GENERATE ZIPF key-count request-count s\n"
         << "SAVEWORKLOAD path\n"
         << "REPLAY LAST | REPLAY FILE path | REPLAY type request-count [hot-size]\n"
-        << "REPLAY ZIPF key-count request-count s\n"
         << "COMPARE LAST | COMPARE type request-count [hot-size]\n"
-        << "COMPARE ZIPF key-count request-count s\n"
         << "EXPORT path.csv\n"
         << "HELP | EXIT\n";
 }
@@ -54,32 +50,18 @@ bool generateNamedWorkload(
     }
 
     std::size_t count = 0;
-    std::size_t keyCount = 4;
-    double exponent = 1.0;
-    if (upper(name) == "ZIPF") {
-        std::string countText;
-        if (!parsePositive(firstNumber, keyCount)
-            || !(input >> countText)
-            || !parsePositive(countText, count)
-            || !(input >> exponent)
-            || !std::isfinite(exponent)
-            || exponent < 0.0) {
-            std::cout << "Usage: GENERATE ZIPF key-count request-count s (s >= 0)\n";
-            return false;
-        }
-    } else {
-        if (!parsePositive(firstNumber, count)) {
-            std::cout << "Request count must be a positive integer.\n";
-            return false;
-        }
-        std::string hotText;
-        if (input >> hotText && !parsePositive(hotText, keyCount)) {
-            std::cout << "Hot-set size must be a positive integer.\n";
-            return false;
-        }
+    std::size_t hotSetSize = 4;
+    if (!parsePositive(firstNumber, count)) {
+        std::cout << "Request count must be a positive integer.\n";
+        return false;
+    }
+    std::string hotText;
+    if (input >> hotText && !parsePositive(hotText, hotSetSize)) {
+        std::cout << "Hot-set size must be a positive integer.\n";
+        return false;
     }
 
-    workload = makeWorkload(name, count, random, keyCount, exponent);
+    workload = makeWorkload(name, count, random, hotSetSize);
     if (workload.empty()) {
         std::cout << "Unknown workload or invalid parameters.\n";
         return false;
@@ -96,7 +78,7 @@ bool generateFromInput(
     std::string& workloadName) {
     std::string name;
     if (!(input >> name)) {
-        std::cout << "Usage: GENERATE type count | GENERATE ZIPF key-count request-count s\n";
+        std::cout << "Usage: GENERATE HOT|SCAN|CHANGING|RANDOM request-count [hot-size]\n";
         return false;
     }
     return generateNamedWorkload(name, input, random, workload, workloadName);

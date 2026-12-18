@@ -2,6 +2,8 @@
 #include "workload.hpp"
 
 #include <cassert>
+#include <cstdio>
+#include <fstream>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -73,6 +75,8 @@ int main() {
         cache.get("B", value);
         cache.put("A", "updated");
         assert(cache.frequency("A") == 2);
+        const auto order = cache.displayOrder();
+        assert(order.size() == 2 && order[0].first == "B" && order[1].first == "A");
         cache.put("C", "c");
         assert(cache.frequency("A") == 2);
         assert(cache.frequency("B") == 0);
@@ -93,16 +97,6 @@ int main() {
         bool rejected = false;
         try { Cache invalid(0); } catch (const std::invalid_argument&) { rejected = true; }
         assert(rejected);
-    }
-    {
-        std::mt19937 firstRandom(17);
-        std::mt19937 secondRandom(17);
-        const auto first = makeWorkload("ZIPF", 1000, firstRandom, 20, 1.3);
-        const auto second = makeWorkload("ZIPF", 1000, secondRandom, 20, 1.3);
-        assert(first.size() == 1000 && first.size() == second.size());
-        for (std::size_t i = 0; i < first.size(); ++i) {
-            assert(first[i].key == second[i].key);
-        }
     }
     {
         const std::vector<Request> requests = {
@@ -136,5 +130,35 @@ int main() {
         const auto changing = makeWorkload("CHANGING", 16, random, 2);
         assert(changing.size() == 16);
         assert(changing[0].key != changing[8].key);
+    }
+    {
+        const std::string path = "cache_test_results.csv";
+        std::remove(path.c_str());
+        const Result result{"LFU", "HOT, \"popular\"", Stats{3, 2, 1}, 4, 8, 5};
+        assert(saveCsv(path, {result}));
+        std::ifstream input(path);
+        std::string header;
+        std::string row;
+        std::getline(input, header);
+        std::getline(input, row);
+        assert(header == "workload,mode,capacity,requests,hits,misses,hit_rate_percent,miss_rate_percent,evictions,switches");
+        assert(row == "\"HOT, \"\"popular\"\"\",LFU,8,5,3,2,60,40,1,4");
+        std::remove(path.c_str());
+    }
+    {
+        const std::string path = "cache_test_workload.txt";
+        const std::vector<Request> requests = {
+            {"PUT", "greeting", "hello with spaces"},
+            {"GET", "greeting", {}},
+            {"REMOVE", "greeting", {}}
+        };
+        assert(saveWorkload(path, requests));
+        std::string error;
+        const auto loaded = readWorkload(path, error);
+        assert(error.empty() && loaded.size() == requests.size());
+        assert(loaded[0].op == "PUT" && loaded[0].key == "greeting");
+        assert(loaded[0].value == "hello with spaces");
+        assert(loaded[1].op == "GET" && loaded[2].op == "REMOVE");
+        std::remove(path.c_str());
     }
 }
