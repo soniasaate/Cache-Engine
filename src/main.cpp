@@ -1,9 +1,13 @@
 #include "workload.hpp"
 
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <random>
 #include <sstream>
+#include <system_error>
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -84,6 +88,16 @@ bool generateFromInput(
     return generateNamedWorkload(name, input, random, workload, workloadName);
 }
 
+bool ensureParentDirectory(const std::string& path) {
+    fs::path filePath(path);
+    if (!filePath.has_parent_path()) {
+        return true;
+    }
+    std::error_code ec;
+    fs::create_directories(filePath.parent_path(), ec);
+    return !ec;
+}
+
 } // namespace
 
 int main() {
@@ -138,7 +152,8 @@ int main() {
             continue;
         }
         if (command == "SAVEWORKLOAD") {
-            if (!(input >> first) || workload.empty() || !saveWorkload(first, workload)) {
+            if (!(input >> first) || workload.empty() ||
+                !ensureParentDirectory(first) || !saveWorkload(first, workload)) {
                 std::cout << "Usage: generate a workload, then SAVEWORKLOAD path\n";
             } else {
                 std::cout << "Workload saved.\n";
@@ -206,7 +221,8 @@ int main() {
             continue;
         }
         if (command == "EXPORT") {
-            if (!(input >> first) || results.empty() || !saveCsv(first, results)) {
+            if (!(input >> first) || results.empty() ||
+                !ensureParentDirectory(first) || !saveCsv(first, results)) {
                 std::cout << "Run COMPARE first and provide a writable CSV path.\n";
             } else {
                 std::cout << "Comparison results appended to CSV.\n";
